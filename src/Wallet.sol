@@ -8,6 +8,12 @@ import {Initializable} from "openzeppelin-contracts-upgradeable/contracts/proxy/
 import {SLHDSA} from "slhdsa-solidity/SLHDSA.sol";
 
 contract Wallet is Account, ERC7821, IERC1271, Initializable{
+    /// @notice SLH-DSA parameter set used for signature validation: SLH-DSA-SHA2-128s
+    ///         (FIPS 205 Table 2, set id 0 in slhdsa-solidity). Public key length is 2n = 32
+    ///         bytes and signatures are 7,856 bytes. The larger SHA2 sets need a SHA-512
+    ///         precompile and do not fit in one transaction, so they are not usable here.
+    uint256 public constant SLHDSA_SET = 0;
+
     bytes pubkey;
     mapping(uint248 => uint256) presigs;
     /// @custom:oz-upgrades-unsafe-allow constructor
@@ -15,7 +21,9 @@ contract Wallet is Account, ERC7821, IERC1271, Initializable{
         _disableInitializers();
     }
     function _initialize(bytes calldata _pubkey) external initializer{
-        require(_pubkey.length == 64);
+        // SLH-DSA-SHA2-128s: pk = SK.seed ‖ PK.seed = 2n = 32 bytes. Anything else makes
+        // every SLHDSA.verify call return false (the library rejects wrong pk lengths).
+        require(_pubkey.length == 32);
         pubkey = _pubkey;
     }
     function createPresigs(bytes calldata data) external{
@@ -36,11 +44,11 @@ contract Wallet is Account, ERC7821, IERC1271, Initializable{
         if(presigs[uint248(i >> 8)] & (1 << (i & 255)) != 0)return true;
         bytes memory message = new bytes(32);
         for(i = 0; i < 32; i++)message[i] = hash[i];
-        if(SLHDSA.verify(0,pubkey,message,signature))return true;
+        if(SLHDSA.verify(SLHDSA_SET,pubkey,message,signature))return true;
         return false;
     }
     function isValidSignature(bytes32 hash, bytes calldata signature) external view returns (bytes4 magicValue){
-        if(_rawSignatureValidation(hash, signature))return msg.sig;
+        if(_rawSignatureValidation(hash, signature))return IERC1271.isValidSignature.selector;
         return 0xffffffff;
     }
     function _erc7821AuthorizedExecutor(
