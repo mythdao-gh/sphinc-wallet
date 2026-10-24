@@ -4,6 +4,7 @@
   import { Button, Card, TextFieldOutlined } from "m3-svelte";
   import OwnerPicker from "@gkgo/deploy-kit/src/OwnerPicker.svelte";
   import { classifyOwnerAddress, type OwnerKind } from "@gkgo/deploy-kit/src/safe.ts";
+  import { deployViaRailgun, isPrivacySupported } from "@gkgo/deploy-kit/src/private-deploy.ts";
   import {
     WALLET_PROXY_CREATION_CODE,
     WALLET_PROVIDER_BYTECODE,
@@ -32,6 +33,8 @@
     JSON.parse(localStorage.getItem("sphinc.wallets") ?? "[]"),
   );
   let creatingWallet = $state(false);
+  let executionMode = $state<"wallet" | "railgun">("wallet");
+  let rpcUrl = $state("");
     const getSignerFn = $derived.by<(() => Promise<JsonRpcSigner>) | null>(() => {
     if (!signer) return null;
     const s: JsonRpcSigner = signer;
@@ -74,8 +77,12 @@
 
   // ── beacon deployment ───────────────────────────────────────────────────────────────
   async function deployBeacon(): Promise<void> {
-    if (!signer) throw new Error("Connect a wallet first.");
     if (!/^0x[0-9a-fA-F]{40}$/.test(owner.trim())) throw new Error("Enter a valid owner address.");
+    if (executionMode === "railgun") {
+      await deployBeaconPrivately();
+      return;
+    }
+    if (!signer) throw new Error("Connect a wallet first.");
     setStatus("Deploying WalletProvider beacon: waiting for wallet…");
     const { ContractFactory } = await import("ethers");
     const factory = new ContractFactory(
@@ -92,6 +99,40 @@
     beaconAddress = deployedBeacon;
     localStorage.setItem("sphinc.beacon", beaconAddress);
     setStatus(`WalletProvider beacon deployed at ${deployedBeacon} (owner ${owner.trim()}). Compiler ${COMPILER_VERSION}.`, "success");
+  }
+
+  /** RAILGUN mode: the beacon is deployed by a funded ephemeral deployer. */
+  async function deployBeaconPrivately(): Promise<void> {
+    if (!selectedWallet?.provider || !account) {
+      throw new Error("Connect a wallet first — it signs the RAILGUN derivation (one gasless signature).");
+    }
+    if (!rpcUrl.trim()) throw new Error("Private deployment needs an RPC URL — the ephemeral deployer broadcasts through it.");
+    const { ContractFactory } = await import("ethers");
+    await deployViaRailgun({
+      chainId,
+      rpcUrl: rpcUrl.trim(),
+      provider: selectedWallet.provider as never,
+      account,
+      deploy: async (ephemeralSigner) => {
+        setStatus("Deploying WalletProvider beacon from the ephemeral deployer…");
+        const factory = new ContractFactory(
+          ["constructor(address initialOwner)"],
+          WALLET_PROVIDER_BYTECODE,
+          ephemeralSigner,
+        );
+        const contract = await factory.deploy(owner.trim());
+        const tx = contract.deploymentTransaction();
+        if (!tx) throw new Error("The ephemeral deployer did not return a deployment transaction.");
+        setStatus(`Beacon submitted (${tx.hash.slice(0, 10)}…); waiting for confirmation…`);
+        await contract.waitForDeployment();
+        deployedBeacon = await contract.getAddress();
+        beaconAddress = deployedBeacon;
+        localStorage.setItem("sphinc.beacon", beaconAddress);
+      },
+      onStatus: (m) => setStatus(`RAILGUN: ${m}`, "info"),
+      onStage: (st, ph) => setStatus(`RAILGUN ${st}: ${ph}`, "info"),
+    });
+    setStatus(`Beacon deployed privately at ${deployedBeacon} (owner ${owner.trim()}) — the deploying wallet never touched the chain. Compiler ${COMPILER_VERSION}.`, "success");
   }
 
   // ── wallet creation via the beacon's construct(pubkey, flags) ───────────────────────
@@ -190,7 +231,18 @@
       Bytecode: WalletProvider (compiler {COMPILER_VERSION}).
     </p>
     <OwnerPicker bind:value={owner} provider={browserProvider} getSigner={getSignerFn} {account} label="Beacon owner" {chainId} />
-    <Button variant="filled" disabled={!signer} onclick={() => void deployBeacon().catch((e) => setStatus(e instanceof Error ? e.message : String(e), "error"))}>
+    <label class="muted" for="execution-mode">Execution mode</label>
+    <select id="execution-mode" bind:value={executionMode}>
+      <option value="wallet">Wallet broadcast (visible)</option>
+      <option value="railgun" disabled={!isPrivacySupported(chainId)}>
+        RAILGUN private {isPrivacySupported(chainId) ? "(ephemeral deployer)" : "(unsupported on this chain)"}
+      </option>
+    </select>
+    {#if executionMode === "railgun"}
+      <TextFieldOutlined label="RPC URL (ephemeral deployer broadcasts through it)" bind:value={rpcUrl} />
+      <p class="muted">One gasless signature derives the RAILGUN credentials; the broadcaster fee is paid in the chain's wrapped base token. The beacon owner still receives ownership.</p>
+    {/if}
+    <Button variant="filled" disabled={!signer && executionMode === "wallet"} onclick={() => void deployBeacon().catch((e) => setStatus(e instanceof Error ? e.message : String(e), "error"))}>
       Deploy beacon
     </Button>
     {#if deployedBeacon}
