@@ -22,7 +22,7 @@
   "include": [
     "src",
     "../scripts/build-bytecode.mjs",
-    "../../../deploy-kit/src",
-    "../../../deploy-kit/svelte.config.js"
+    "../../../contract-api/src",
+    "../../../contract-api/svelte.config.js"
   ]
 }

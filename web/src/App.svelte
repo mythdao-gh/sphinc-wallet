@@ -2,9 +2,9 @@
   /** sphinc-wallet deployment panel (master plan §6.3 T-3.3). */
   import type { BrowserProvider, JsonRpcSigner } from "ethers";
   import { Button, Card, TextFieldOutlined } from "m3-svelte";
-  import OwnerPicker from "@gkgo/deploy-kit/src/OwnerPicker.svelte";
-  import { classifyOwnerAddress, type OwnerKind } from "@gkgo/deploy-kit/src/safe.ts";
-  import { deployViaRailgun, isPrivacySupported } from "@gkgo/deploy-kit/src/private-deploy.ts";
+  import OwnerPicker from "@gkgo/contract-api/src/OwnerPicker.svelte";
+  import { classifyOwnerAddress, type OwnerKind } from "@gkgo/contract-api/src/safe.ts";
+  import { deployViaRailgun, isPrivacySupported } from "@gkgo/contract-api/src/private-deploy.ts";
   import {
     WALLET_PROXY_CREATION_CODE,
     WALLET_PROVIDER_BYTECODE,
