@@ -3,6 +3,7 @@
   import type { BrowserProvider, JsonRpcSigner } from "ethers";
   import { Button, Card, TextFieldOutlined } from "m3-svelte";
   import OwnerPicker from "@gkgo/contract-api/src/OwnerPicker.svelte";
+  import DelegationRecovery from "./DelegationRecovery.svelte";
   import { classifyOwnerAddress, type OwnerKind } from "@gkgo/contract-api/src/safe.ts";
   import { deployViaRailgun, isPrivacySupported } from "@gkgo/contract-api/src/private-deploy.ts";
   import {
@@ -280,6 +281,11 @@
     </Card>
   {/if}
 
+  {#if browserProvider && signer && account}
+    {#key `${chainId}:${account}`}
+      <DelegationRecovery provider={browserProvider} {signer} {account} {chainId} />
+    {/key}
+  {/if}
   <p class="status" data-tone={statusTone}>{status}</p>
 </main>
 
