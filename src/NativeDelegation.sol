@@ -74,6 +74,10 @@ abstract contract NativeDelegation {
         emit NativeTransferEpochRevoked(++_state().epoch);
     }
 
+    function nativeTransferEpoch() external view returns (uint256) {
+        return _state().epoch;
+    }
+
     function nativeTransferGrant(bytes32 id) external view returns (Grant memory grant, bool active) {
         State storage s = _state();
         grant = s.grants[id];

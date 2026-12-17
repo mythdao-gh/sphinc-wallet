@@ -6,6 +6,11 @@ import {UpgradeableBeacon} from "openzeppelin-contracts/contracts/proxy/beacon/U
 import {Wallet} from "../src/Wallet.sol";
 import {WalletProxy} from "../src/WalletProxy.sol";
 
+contract TransferReceiver {
+    address public payer;
+    receive() external payable { payer = msg.sender; }
+}
+
 interface DelegationWallet {
     function grantNativeTransfer(address session, address recipient, uint256 cap, uint48 expiry)
         external returns (bytes32);
@@ -35,6 +40,90 @@ contract NativeDelegationTest is Test {
         assertEq(recipient.balance, 100);
         assertEq(address(wallet).balance, 1 ether - 100);
     }
+
+    function test_transferRunsFromGrantingAccount() public {
+        recipient = address(new TransferReceiver());
+        redeem(grant(100), session, recipient, 40);
+        assertEq(TransferReceiver(payable(recipient)).payer(), address(wallet));
+    }
+
+    function test_onlyAccountCanIssueOrRevoke() public {
+        vm.prank(session);
+        vm.expectRevert();
+        manager.grantNativeTransfer(session, recipient, 100, uint48(block.timestamp + 60));
+        bytes32 id = grant(100);
+        vm.prank(session);
+        vm.expectRevert();
+        manager.revokeNativeTransfer(id);
+        vm.prank(session);
+        vm.expectRevert();
+        manager.revokeAllNativeTransfers();
+        redeem(id, session, recipient, 100);
+    }
+
+    function test_revokeAndEpochInvalidateOldContexts() public {
+        bytes32 revoked = grant(100);
+        bytes32 previousEpoch = grant(100);
+        vm.prank(address(wallet));
+        manager.revokeNativeTransfer(revoked);
+        vm.expectRevert();
+        redeem(revoked, session, recipient, 1);
+        vm.prank(address(wallet));
+        manager.revokeAllNativeTransfers();
+        vm.expectRevert();
+        redeem(previousEpoch, session, recipient, 1);
+        redeem(grant(100), session, recipient, 1);
+    }
+
+    function test_exactExpiryAndChainMismatchFail() public {
+        bytes32 id = grant(100);
+        uint256 original = block.chainid;
+        vm.chainId(original + 1);
+        vm.expectRevert();
+        redeem(id, session, recipient, 1);
+        vm.chainId(original);
+        vm.warp(block.timestamp + 60);
+        vm.expectRevert();
+        redeem(id, session, recipient, 1);
+    }
+
+    function test_mismatchedArraysAndUnsupportedModesFail() public {
+        (bytes[] memory contexts, bytes32[] memory modes, bytes[] memory executions) = one(grant(100), recipient, 40);
+        vm.prank(session);
+        vm.expectRevert();
+        manager.redeemDelegations(contexts, new bytes32[](0), executions);
+        modes[0] = bytes32(uint256(1) << 240); // try/allow-failure mode
+        vm.prank(session);
+        vm.expectRevert();
+        manager.redeemDelegations(contexts, modes, executions);
+        modes[0] = bytes32(0);
+        executions[0] = bytes.concat(executions[0], hex"abcdef01");
+        vm.prank(session);
+        vm.expectRevert();
+        manager.redeemDelegations(contexts, modes, executions);
+        assertEq(recipient.balance, 0);
+    }
+
+    function test_batchRevertsAllEffectsOnBudgetFailure() public {
+        bytes32 id = grant(100);
+        (bytes[] memory contexts, bytes32[] memory modes, bytes[] memory executions) = one(id, recipient, 40);
+        modes[0] = bytes32(uint256(1) << 248);
+        NativeCall[] memory calls = new NativeCall[](2);
+        calls[0] = NativeCall(recipient, 60, "");
+        calls[1] = NativeCall(recipient, 41, "");
+        executions[0] = abi.encode(calls);
+        vm.prank(session);
+        vm.expectRevert();
+        manager.redeemDelegations(contexts, modes, executions);
+        assertEq(recipient.balance, 0);
+        calls[1].value = 40;
+        executions[0] = abi.encode(calls);
+        vm.prank(session);
+        manager.redeemDelegations(contexts, modes, executions);
+        assertEq(recipient.balance, 100);
+    }
+
+    struct NativeCall { address target; uint256 value; bytes data; }
 
     function grant(uint256 cap) internal returns (bytes32) {
         // The independent Anvil fixture exercises a genuinely signed owner UserOp.
