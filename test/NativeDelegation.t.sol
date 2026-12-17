@@ -8,16 +8,53 @@ import {WalletProxy} from "../src/WalletProxy.sol";
 
 contract TransferReceiver {
     address public payer;
-    receive() external payable { payer = msg.sender; }
+
+    receive() external payable {
+        payer = msg.sender;
+    }
 }
 
 interface DelegationWallet {
     function grantNativeTransfer(address session, address recipient, uint256 cap, uint48 expiry)
-        external returns (bytes32);
+        external
+        returns (bytes32);
     function revokeNativeTransfer(bytes32 id) external;
     function revokeAllNativeTransfers() external;
     function redeemDelegations(bytes[] calldata contexts, bytes32[] calldata modes, bytes[] calldata executions)
         external;
+}
+
+contract ReenteringSession {
+    DelegationWallet immutable manager;
+    bytes32 id;
+    bool public nestedSucceeded;
+
+    constructor(DelegationWallet manager_) {
+        manager = manager_;
+    }
+
+    function redeem(bytes32 grantId) external {
+        id = grantId;
+        _callManager();
+    }
+
+    function _redeem() external {
+        _callManager();
+    }
+
+    function _callManager() private {
+        bytes[] memory contexts = new bytes[](1);
+        contexts[0] = abi.encode(id);
+        bytes[] memory executions = new bytes[](1);
+        executions[0] = abi.encodePacked(address(this), uint256(1));
+        manager.redeemDelegations(contexts, new bytes32[](1), executions);
+    }
+
+    receive() external payable {
+        try this._redeem() {
+            nestedSucceeded = true;
+        } catch {}
+    }
 }
 
 contract NativeDelegationTest is Test {
@@ -47,6 +84,15 @@ contract NativeDelegationTest is Test {
         assertEq(TransferReceiver(payable(recipient)).payer(), address(wallet));
     }
 
+    function test_recipientCannotReenterEvenWhenItIsTheSession() public {
+        ReenteringSession receiver = new ReenteringSession(manager);
+        session = address(receiver);
+        recipient = session;
+        receiver.redeem(grant(2));
+        assertEq(recipient.balance, 1);
+        assertFalse(receiver.nestedSucceeded());
+    }
+
     function test_onlyAccountCanIssueOrRevoke() public {
         vm.prank(session);
         vm.expectRevert();
@@ -73,6 +119,17 @@ contract NativeDelegationTest is Test {
         vm.expectRevert();
         redeem(previousEpoch, session, recipient, 1);
         redeem(grant(100), session, recipient, 1);
+    }
+
+    function test_contextCannotRedeemAgainstAnotherManager() public {
+        bytes32 id = grant(100);
+        UpgradeableBeacon beacon = new UpgradeableBeacon(address(new Wallet()), address(this));
+        DelegationWallet other = DelegationWallet(address(new WalletProxy(address(beacon), new bytes(32))));
+        (bytes[] memory contexts, bytes32[] memory modes, bytes[] memory executions) = one(id, recipient, 40);
+        vm.prank(session);
+        vm.expectRevert();
+        other.redeemDelegations(contexts, modes, executions);
+        assertEq(recipient.balance, 0);
     }
 
     function test_exactExpiryAndChainMismatchFail() public {
@@ -123,7 +180,11 @@ contract NativeDelegationTest is Test {
         assertEq(recipient.balance, 100);
     }
 
-    struct NativeCall { address target; uint256 value; bytes data; }
+    struct NativeCall {
+        address target;
+        uint256 value;
+        bytes data;
+    }
 
     function grant(uint256 cap) internal returns (bytes32) {
         // The independent Anvil fixture exercises a genuinely signed owner UserOp.
@@ -138,7 +199,9 @@ contract NativeDelegationTest is Test {
     }
 
     function one(bytes32 id, address target, uint256 value)
-        internal pure returns (bytes[] memory contexts, bytes32[] memory modes, bytes[] memory executions)
+        internal
+        pure
+        returns (bytes[] memory contexts, bytes32[] memory modes, bytes[] memory executions)
     {
         contexts = new bytes[](1);
         contexts[0] = abi.encode(id);

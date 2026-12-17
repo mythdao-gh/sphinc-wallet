@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.24;
 
-/// @notice ERC-7710 self-manager for a single permission profile: capped native transfers.
-/// The account explicitly registers each grant through its existing authorized self-call path.
+/// @notice ERC-7710 manager for a single permission profile: capped native transfers.
+/// The account explicitly registers each grant through its existing authorized execution path.
 abstract contract NativeDelegation {
     bytes32 private constant BATCH = bytes32(uint256(1) << 248);
     bytes32 private constant SLOT = keccak256("gkgo.sphinc.native-delegation.v1");
@@ -43,18 +43,23 @@ abstract contract NativeDelegation {
     event NativeTransferRevoked(bytes32 indexed id);
     event NativeTransferEpochRevoked(uint256 nextEpoch);
 
-    /// @dev Only an owner-authorized execution from this account can issue or revoke grants.
+    /// @dev The granting account must authorize registration or revocation.
     modifier onlyDelegatingAccount() {
-        if (msg.sender != address(this)) revert DelegationUnauthorized();
+        if (msg.sender != _grantingAccount() || _state().redeeming) revert DelegationUnauthorized();
         _;
     }
 
     function grantNativeTransfer(address session, address recipient, uint256 cap, uint48 expiry)
-        external onlyDelegatingAccount returns (bytes32 id)
+        external
+        onlyDelegatingAccount
+        returns (bytes32 id)
     {
+        address grantor = _grantingAccount();
+        if (!_grantingEnabled()) revert DelegationUnauthorized();
         if (
-            session == address(0) || session == address(this) || recipient == address(0) || recipient == address(this)
-                || cap == 0 || expiry <= block.timestamp || expiry > block.timestamp + MAX_NATIVE_GRANT_LIFETIME
+            session == address(0) || session == grantor || recipient == address(0) || recipient == grantor
+                || recipient == address(this) || cap == 0 || expiry <= block.timestamp
+                || expiry > block.timestamp + MAX_NATIVE_GRANT_LIFETIME
         ) revert InvalidNativeGrant();
         State storage s = _state();
         id = keccak256(abi.encode(block.chainid, address(this), ++s.nonce));
@@ -81,7 +86,7 @@ abstract contract NativeDelegation {
     function nativeTransferGrant(bytes32 id) external view returns (Grant memory grant, bool active) {
         State storage s = _state();
         grant = s.grants[id];
-        active = _active(s, grant) && grant.remaining != 0;
+        active = _active(s, grant) && grant.remaining != 0 && _grantingEnabled();
     }
 
     /// @notice Implements the ERC-7710 redemption ABI with ERC-7579 default single and batch CALL modes.
@@ -89,9 +94,13 @@ abstract contract NativeDelegation {
     function redeemDelegations(bytes[] calldata contexts, bytes32[] calldata modes, bytes[] calldata executions)
         external
     {
+        if (!_grantingEnabled()) revert DelegationUnauthorized();
         State storage s = _state();
         uint256 len = contexts.length;
-        if (s.redeeming || len == 0 || len > MAX_NATIVE_REDEMPTION_CALLS || len != modes.length || len != executions.length) {
+        if (
+            s.redeeming || len == 0 || len > MAX_NATIVE_REDEMPTION_CALLS || len != modes.length
+                || len != executions.length
+        ) {
             revert InvalidRedemption();
         }
         s.redeeming = true;
@@ -107,7 +116,8 @@ abstract contract NativeDelegation {
     }
 
     function _redeem(bytes32 id, Grant storage grant, bytes32 mode, bytes calldata execution, uint256 available)
-        private returns (uint256 count)
+        private
+        returns (uint256 count)
     {
         if (mode == bytes32(0)) {
             if (available == 0 || execution.length != 52) revert InvalidRedemption();
@@ -127,9 +137,21 @@ abstract contract NativeDelegation {
     function _transfer(bytes32 id, Grant storage grant, address target, uint256 value) private {
         if (target != grant.recipient || value == 0 || value > grant.remaining) revert InvalidRedemption();
         grant.remaining -= value;
+        _sendNative(target, value);
+        emit NativeTransferRedeemed(id, value, grant.remaining);
+    }
+
+    function _grantingEnabled() internal view virtual returns (bool) {
+        return true;
+    }
+
+    function _grantingAccount() internal view virtual returns (address) {
+        return address(this);
+    }
+
+    function _sendNative(address target, uint256 value) internal virtual {
         (bool ok,) = target.call{value: value}("");
         if (!ok) revert NativeTransferFailed();
-        emit NativeTransferRedeemed(id, value, grant.remaining);
     }
 
     function _active(State storage s, Grant memory grant) private view returns (bool) {
