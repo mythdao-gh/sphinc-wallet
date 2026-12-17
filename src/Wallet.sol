@@ -6,8 +6,9 @@ import {ERC7821} from "openzeppelin-contracts/contracts/account/extensions/draft
 import {IERC1271} from "openzeppelin-contracts/contracts/interfaces/IERC1271.sol";
 import {Initializable} from "openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol";
 import {SLHDSA} from "slhdsa-solidity/SLHDSA.sol";
+import {NativeDelegation} from "./NativeDelegation.sol";
 
-contract Wallet is Account, ERC7821, IERC1271, Initializable{
+contract Wallet is Account, ERC7821, IERC1271, Initializable, NativeDelegation{
     /// @notice SLH-DSA parameter set used for signature validation: SLH-DSA-SHA2-128s
     ///         (FIPS 205 Table 2, set id 0 in slhdsa-solidity). Public key length is 2n = 32
     ///         bytes and signatures are 7,856 bytes. The larger SHA2 sets need a SHA-512
