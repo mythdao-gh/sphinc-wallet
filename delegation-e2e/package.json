@@ -13,6 +13,6 @@
     "ethers": "6.17.0"
   },
   "dependencies": {
-    "@mythdao/contract-api": "github:mythdao-gh/eth-utils#357c22183fdf53f1f52d39427d89539666e652eb&path:/contract-api"
+    "@mythdao/contract-api": "github:mythdao-gh/eth-utils#80df8a2addb3e6a6b78f31fd5e27003dc81c7a22&path:/contract-api"
   }
 }
