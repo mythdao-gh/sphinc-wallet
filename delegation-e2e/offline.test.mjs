@@ -8,8 +8,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Contract, ContractFactory, JsonRpcProvider, NonceManager, Wallet, ZeroAddress, solidityPacked } from "ethers";
 import { submitDelegated } from "../../../floret/src/txtx/delegation.js";
-import { encodeRedemption, nativeGrantProvider, NATIVE_TRANSFER_PERMISSION } from "../../utils/contract-api/dist/core/delegation.js";
-import { nativeManagerBackend } from "../../utils/contract-api/dist/core/native-grant-backend.js";
+import { encodeRedemption, nativeGrantProvider, NATIVE_TRANSFER_PERMISSION } from "@mythdao/contract-api";
+import { nativeManagerBackend } from "@mythdao/contract-api";
 
 const artifact = (name) => JSON.parse(readFileSync(new URL(`../out/${name}.sol/${name}.json`, import.meta.url)));
 const require = createRequire(import.meta.url);

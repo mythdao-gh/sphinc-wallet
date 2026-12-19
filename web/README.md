@@ -1,7 +1,7 @@
 # sphinc-wallet panel
 
 Deployment panel for the SLH-DSA smart wallet stack (master plan §6.3 T-3.3):
-Svelte 5 + m3-svelte + ethers, consuming @gkgo/deploy-kit.
+Svelte 5 + m3-svelte + ethers, consuming @mythdao/deploy-kit.
 
 - Deploys the `WalletProvider` beacon with an explicit owner (Safe-capable) —
   byte-identical to `forge build` output injected by `scripts/build-bytecode.mjs`.

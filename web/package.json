@@ -1,5 +1,5 @@
 {
-  "name": "@gkgo/sphinc-wallet-panel",
+  "name": "@mythdao/sphinc-wallet-panel",
   "private": true,
   "version": "0.0.1",
   "type": "module",
@@ -7,5 +7,23 @@
     "dev": "node ../scripts/build-bytecode.mjs && vite",
     "build": "node ../scripts/build-bytecode.mjs && vite build",
     "check": "node node_modules/svelte-check/bin/svelte-check --tsconfig ./tsconfig.json"
+  },
+  "dependencies": {
+    "@mythdao/contract-api": "github:mythdao-gh/eth-utils#62bf7f46730d8123916250e81458468995f516b1&path:/contract-api"
+  },
+  "devDependencies": {
+    "@railgun-community/engine": "^9.9.1",
+    "@railgun-community/shared-models": "^8.2.1",
+    "@railgun-community/waku-broadcaster-client-web": "^10.0.1",
+    "@railgun-community/wallet": "^11.2.0",
+    "@safe-global/safe-deployments": "^1.37.65",
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "level-js": "^6.1.0",
+    "localforage": "^1.10.0",
+    "m3-svelte": "^7.2.1",
+    "svelte": "^5.57.2",
+    "svelte-check": "^4.7.6",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.5"
   }
 }

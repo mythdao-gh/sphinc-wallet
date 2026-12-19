@@ -21,8 +21,6 @@
   },
   "include": [
     "src",
-    "../scripts/build-bytecode.mjs",
-    "../../../utils/contract-api/src",
-    "../../../utils/contract-api/svelte.config.js"
+    "../scripts/build-bytecode.mjs"
   ]
 }

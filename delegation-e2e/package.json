@@ -11,5 +11,8 @@
     "@noble/post-quantum": "0.7.1",
     "@safe-global/safe-contracts": "1.4.1",
     "ethers": "6.17.0"
+  },
+  "dependencies": {
+    "@mythdao/contract-api": "github:mythdao-gh/eth-utils#62bf7f46730d8123916250e81458468995f516b1&path:/contract-api"
   }
 }

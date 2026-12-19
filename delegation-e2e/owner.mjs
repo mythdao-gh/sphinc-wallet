@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { AbiCoder, Contract, Interface, JsonRpcProvider, getBytes, hexlify, solidityPacked } from "ethers";
 import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
-import { ATOMIC_BATCH_MODE, nativeGrantProvider } from "../../utils/contract-api/dist/core/delegation.js";
-import { nativeManagerBackend } from "../../utils/contract-api/dist/core/native-grant-backend.js";
+import { ATOMIC_BATCH_MODE, nativeGrantProvider } from "@mythdao/contract-api";
+import { nativeManagerBackend } from "@mythdao/contract-api";
 
 const { method, params, url, account, entryPoint, expectedCode, expectedBeacon, expectedImpl, records } =
   JSON.parse(readFileSync(0, "utf8"));
