@@ -3,7 +3,6 @@ pragma solidity ^0.8.13;
 
 import {Test} from "forge-std/Test.sol";
 import {IERC1271} from "openzeppelin-contracts/contracts/interfaces/IERC1271.sol";
-import {UpgradeableBeacon} from "openzeppelin-contracts/contracts/proxy/beacon/UpgradeableBeacon.sol";
 import {Wallet} from "../src/Wallet.sol";
 import {WalletProxy} from "../src/WalletProxy.sol";
 import {WalletProvider} from "../src/WalletProvider.sol";
