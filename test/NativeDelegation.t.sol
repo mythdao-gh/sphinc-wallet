@@ -2,7 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
-import {UpgradeableBeacon} from "openzeppelin-contracts/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {WalletProvider} from "../src/WalletProvider.sol";
 import {Wallet} from "../src/Wallet.sol";
 import {WalletProxy} from "../src/WalletProxy.sol";
 
@@ -64,8 +64,9 @@ contract NativeDelegationTest is Test {
     address recipient = makeAddr("recipient");
 
     function setUp() public {
-        UpgradeableBeacon beacon = new UpgradeableBeacon(address(new Wallet()), address(this));
-        wallet = Wallet(payable(address(new WalletProxy(address(beacon), new bytes(32)))));
+        WalletProvider provider = new WalletProvider(address(this));
+        address beacon = address(provider.beacon());
+        wallet = Wallet(payable(address(new WalletProxy(beacon, new bytes(32)))));
         manager = DelegationWallet(address(wallet));
         vm.deal(address(wallet), 1 ether);
     }
@@ -123,8 +124,9 @@ contract NativeDelegationTest is Test {
 
     function test_contextCannotRedeemAgainstAnotherManager() public {
         bytes32 id = grant(100);
-        UpgradeableBeacon beacon = new UpgradeableBeacon(address(new Wallet()), address(this));
-        DelegationWallet other = DelegationWallet(address(new WalletProxy(address(beacon), new bytes(32))));
+        WalletProvider provider = new WalletProvider(address(this));
+        address beacon = address(provider.beacon());
+        DelegationWallet other = DelegationWallet(address(new WalletProxy(beacon, new bytes(32))));
         (bytes[] memory contexts, bytes32[] memory modes, bytes[] memory executions) = one(id, recipient, 40);
         vm.prank(session);
         vm.expectRevert();

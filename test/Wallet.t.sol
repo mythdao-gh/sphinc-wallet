@@ -6,6 +6,7 @@ import {IERC1271} from "openzeppelin-contracts/contracts/interfaces/IERC1271.sol
 import {UpgradeableBeacon} from "openzeppelin-contracts/contracts/proxy/beacon/UpgradeableBeacon.sol";
 import {Wallet} from "../src/Wallet.sol";
 import {WalletProxy} from "../src/WalletProxy.sol";
+import {WalletProvider} from "../src/WalletProvider.sol";
 import {SLHDSA} from "slhdsa-solidity/SLHDSA.sol";
 
 /// Tests for the SLH-DSA smart account.
@@ -14,7 +15,7 @@ import {SLHDSA} from "slhdsa-solidity/SLHDSA.sol";
 contract WalletTest is Test {
     string internal constant VECTORS = "lib/slhdsa-solidity/test/vectors/sha2-128s.json";
 
-    UpgradeableBeacon internal beacon;
+    address internal beacon;
     Wallet internal wallet;
 
     bytes internal pk;
@@ -27,8 +28,10 @@ contract WalletTest is Test {
         assertEq(pk.length, 32, "SHA2-128s pk must be 2n = 32 bytes");
         assertEq(message.length, 32, "vector message must be 32 bytes");
         assertEq(sig.length, 7856, "SHA2-128s signature length");
-        beacon = new UpgradeableBeacon(address(new Wallet()), address(this));
-        wallet = Wallet(payable(address(new WalletProxy(address(beacon), pk))));
+        // G-6: the wallet implementation lives behind a MultiBeacon id
+        WalletProvider provider = new WalletProvider(address(this));
+        beacon = address(provider.beacon());
+        wallet = Wallet(payable(address(new WalletProxy(beacon, pk))));
     }
 
     function _loadVector(uint256 index) internal {

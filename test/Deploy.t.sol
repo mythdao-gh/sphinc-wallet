@@ -2,7 +2,8 @@
 pragma solidity ^0.8.13;
 
 import {Test} from "forge-std/Test.sol";
-import {UpgradeableBeacon} from "openzeppelin-contracts/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {MultiBeacon} from "governance/MultiBeacon.sol";
+import {OwnedStructure} from "governance/structures/OwnedStructure.sol";
 import {Wallet} from "../src/Wallet.sol";
 import {WalletProvider} from "../src/WalletProvider.sol";
 import {WalletProxy} from "../src/WalletProxy.sol";
@@ -39,9 +40,11 @@ contract DeployTest is Test {
         vm.setEnv("SALT", "");
         DeployScript script = new DeployScript();
         WalletProvider provider = script.run();
-        assertEq(provider.owner(), safeLike, "beacon owner must be the explicit OWNER");
-        // The beacon's singleton is a deployed Wallet.
-        assertGt(UpgradeableBeacon(address(provider)).implementation().code.length, 0);
+        // G-6: the beacon's governance structure is the explicit OWNER
+        OwnedStructure st = OwnedStructure(provider.structure());
+        assertEq(st.owner(), safeLike, "beacon structure owner must be the explicit OWNER");
+        // and the Wallet core behind the id is a deployed contract
+        assertGt(provider.implementation().code.length, 0);
     }
 
     function test_first_wallet_initializes_and_validates() public {
@@ -67,16 +70,19 @@ contract DeployTest is Test {
     function test_pubkey_length_enforced() public {
         // Mirrors the script's parsing: a 64-byte pubkey (the old, wrong expectation)
         // must be rejected by the 32-byte requirement.
+        WalletProvider provider = new WalletProvider(safeLike);
+        // resolve the beacon once (an external call would consume the expectRevert)
+        address b = address(provider.beacon());
         bytes memory bad = new bytes(64);
         vm.expectRevert();
-        _deployFirstWallet(bad);
+        new WalletProxy(b, bad);
         bytes memory good = new bytes(32);
-        _deployFirstWallet(good);
+        new WalletProxy(b, good);
     }
 
     function _deployFirstWallet(bytes memory pubkey) internal {
         WalletProvider provider = new WalletProvider(safeLike);
-        new WalletProxy(address(provider), pubkey);
+        new WalletProxy(address(provider.beacon()), pubkey);
     }
 
     /// Salt determinism by snapshot replay: an identical deployment sequence on
@@ -95,8 +101,8 @@ contract DeployTest is Test {
         WalletProvider second = script.run();
         assertEq(address(second), address(first), "same salt must reproduce the beacon address");
         assertEq(
-            UpgradeableBeacon(address(second)).implementation(),
-            UpgradeableBeacon(address(first)).implementation(),
+            second.implementation(),
+            first.implementation(),
             "the singleton address must reproduce too"
         );
 

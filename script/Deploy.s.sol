@@ -43,7 +43,7 @@ contract DeployScript is Script {
         if (bytes(pubkeyText).length != 0) {
             bytes memory pubkey = vm.parseBytes(pubkeyText);
             require(pubkey.length == 32, "PUBKEY must be 32 bytes (SLH-DSA-SHA2-128s pk)");
-            WalletProxy wallet = new WalletProxy(address(provider), pubkey);
+            WalletProxy wallet = new WalletProxy(address(provider.beacon()), pubkey);
             console2.log("first wallet", address(wallet));
         }
 
